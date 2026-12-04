@@ -2049,6 +2049,20 @@
     17.8
    ],
    "rotY": -90
+  },
+  
+  {
+    "model": "jump-map/block-grass.glb",
+    "pos": [0, 0, 3],
+    "scale": 1.0,
+    "platform": true
+  },
+  {
+    "model": "jump-map/block-grass.glb",
+    "pos": [1.6, 0.5, 3],
+    "scale": 1.0,
+    "platform": true
   }
+
  ]
 }

@@ -49,7 +49,7 @@ class Player:
     RADIUS = 0.35                    # m, for collision
     THROW_SPEED = (5.5, 3.5)         # m/s forward, up
 
-    def __init__(self, inst, colliders=()):
+    def __init__(self, inst, colliders=(), platforms=()):
         self.inst = inst
         self.anim = inst.animator
         self.anim.play("idle")
@@ -59,6 +59,11 @@ class Player:
         self.on_throw = []           # observers: f(player)
         self.on_step = []            # observers: f(player), once per footstep
         self._stride = 0.0
+        self.platforms = platforms
+        lo, hi = inst.aabb()
+        self.body_height = float(hi[1] - lo[1])
+        self.velocity_y = 0.0
+        self.grounded = True
 
     @property
     def pos(self):
@@ -94,6 +99,11 @@ class Player:
             before = self.inst.pos.copy()
             self.inst.pos += move * speed * dt
             push_out(self.inst.pos, self.RADIUS, self.colliders)
+            feet = self.pos[1]
+            for lo, hi in self.platforms:
+                if feet < hi[1] and feet + self.body_height > lo[1]:
+                    side = ("box", lo[[0, 2]], hi[[0, 2]], hi[1] - lo[1])
+                    push_out(self.pos, self.RADIUS, [side])
             self._stride += float(np.linalg.norm((self.inst.pos - before)[[0, 2]]))
             if self._stride > (1.25 if sprint else 0.75):        # metres between footsteps
                 self._stride = 0.0
@@ -111,6 +121,46 @@ class Player:
         if self.emote <= 0:
             self.anim.play("idle" if speed == 0 else "sprint" if sprint else "walk")
         self.anim.update(dt)
+        self.update_vertical(dt)
+
+    def jump(self):
+        if self.grounded:
+            self.velocity_y = 6.0
+            self.grounded = False
+
+    def update_vertical(self, dt):
+        old_y = self.pos[1]
+        gravity = 12.0
+        new_y = old_y + self.velocity_y * dt - 0.5 * gravity * dt**2
+        self.velocity_y -= gravity * dt
+
+        x, _, z = self.pos
+        landing_y = 0.0  # 기본 지면 높이
+
+        ceiling_y = float("inf")
+        for lo, hi in self.platforms:
+            dx = max(lo[0] - x, 0.0, x - hi[0])
+            dz = max(lo[2] - z, 0.0, z - hi[2])
+            if dx * dx + dz * dz >= self.RADIUS ** 2 - 1e-9:
+                continue
+            if new_y <= hi[1] <= old_y:
+                landing_y = max(landing_y, hi[1])
+            if old_y + self.body_height <= lo[1] <= new_y + self.body_height:
+                ceiling_y = min(ceiling_y, lo[1] - self.body_height)
+
+        if new_y >= ceiling_y:
+            self.pos[1] = ceiling_y
+            self.velocity_y = 0.0
+            self.grounded = False
+            return
+
+        if self.velocity_y <= 0.0 and new_y <= landing_y:
+            self.pos[1] = landing_y
+            self.velocity_y = 0.0
+            self.grounded = True
+        else:
+            self.pos[1] = new_y
+            self.grounded = False
 
 
 class Dog:

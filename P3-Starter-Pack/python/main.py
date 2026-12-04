@@ -78,7 +78,7 @@ class Game:
         self.renderer = Renderer(W, H)
         self.renderer.set_environment(scene.sun)
         d = scene.data
-        self.player = Player(scene.make(d["player"]), scene.colliders)
+        self.player = Player(scene.make(d["player"]), scene.colliders, scene.platforms)
         self.dog = Dog(scene.make(d["dog"]), d["dog"].get("home", d["dog"]["pos"]),
                        d["dog"].get("wanderRadius", 4.0), scene.colliders)
         self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
@@ -173,6 +173,7 @@ class Game:
         self.renderer.render(self.everything, view, proj, self.cam.eye, self.player.pos, self.selected)
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
+            self.renderer.draw_boxes(self.scene.platforms, view, proj, (1.0, 0.85, 0.1))
         if self.walk_target is not None:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
@@ -270,6 +271,8 @@ def main():
                     game.show_boxes = not game.show_boxes
                 elif e.key == pygame.K_f:
                     game.throw()
+                elif e.key == pygame.K_SPACE:
+                    game.player.jump()
                 elif e.key == pygame.K_e:
                     game.player.wave()
                 elif e.key == pygame.K_m:

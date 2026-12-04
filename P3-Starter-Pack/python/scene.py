@@ -117,7 +117,19 @@ class Scene:
         self.kit_scale = self.data.get("kitScale", {})
         self.props = [self.make(p) for p in self.data["props"]]
         # ground-plane colliders for walking and for the ball (see physics.py)
-        self.colliders = [c for c in (make_collider(i.name, *i.aabb(), i.pos) for i in self.props) if c]
+        self.platforms = []
+        self.colliders = []
+
+        for desc, inst in zip(self.data["props"], self.props):
+            lo, hi = inst.aabb()
+            model = desc["model"]
+
+            if desc.get("platform", model == "jump-map/block-grass.glb"):
+                self.platforms.append((lo, hi))
+            elif not model.startswith("pet-treats/"):
+                collider = make_collider(inst.name, lo, hi, inst.pos)
+                if collider is not None:
+                    self.colliders.append(collider)
         # hard ground (roads, pavements, plazas) for footstep sounds: footprints of road and tile pieces
         self.hard_ground = [(i.aabb()[0][[0, 2]], i.aabb()[1][[0, 2]]) for i in self.props
                             if "road" in i.name or "tile" in i.name]
