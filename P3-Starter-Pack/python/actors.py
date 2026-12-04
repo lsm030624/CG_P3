@@ -44,7 +44,7 @@ def smoothstep(x):
 
 
 class PlatformMotion:
-    JUMP_SPEED = 6.0
+    JUMP_SPEED = 5.4
     STEP_TOLERANCE = 0.28
 
     def resolve_platform_sides(self):
@@ -406,8 +406,9 @@ class Pet(PlatformMotion):
             elif dist > self.FOLLOW_DISTANCE or self.needs_platform_follow(player_pos):
                 fast = dist > 2 * self.FOLLOW_DISTANCE
                 self.anim.play("run" if fast else "walk")
-                self._move_to(player_pos, self.RUN if fast else self.WALK * 2.2, dt,
-                              stop=self.GREET_DISTANCE)
+                follow_speed = self.RUN if fast else self.WALK * 2.2
+                self._move_to(player_pos, follow_speed * 1.5, dt,
+                            stop=self.GREET_DISTANCE)
             else:
                 self.anim.play("idle")
                 self._face(player_pos, dt)

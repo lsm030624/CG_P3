@@ -8,6 +8,7 @@
   "bark":       { "files": ["bark_0.wav", "bark_1.wav"], "gain": 0.45 },
   "meow":       { "files": ["cat_softmew.wav"], "gain": 0.6 },
   "treat_pickup": { "files": ["confirmation_001.ogg"], "gain": 0.5, "ui": true },
+  "treats_complete": { "files": ["treats_complete.ogg"], "gain": 0.65, "ui": true },
   "select":     { "files": ["select_0.wav"], "gain": 0.5, "ui": true },
   "move":       { "files": ["move_0.wav"], "gain": 0.35, "ui": true }
 }

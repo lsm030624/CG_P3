@@ -59,7 +59,7 @@
    0,
    -6
   ],
-  "wanderRadius": 4
+  "wanderRadius": 8
  },
  "props": [
   {"model": "jump-map/block-grass-low-large.glb", "pos": [44, 0.0, 9], "rotY": 0, "platform": true},

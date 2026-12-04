@@ -8,6 +8,7 @@ Controls
   B              show colliders                     F12     screenshot
   1 / 2          choose dog / cat
   3 / 4          choose day / night
+  R              restart the round
   M              mute sound
   Esc            quit
 """
@@ -44,6 +45,7 @@ def setup_window():
     pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, 3)
     pygame.display.gl_set_attribute(pygame.GL_CONTEXT_PROFILE_MASK, pygame.GL_CONTEXT_PROFILE_CORE)
     pygame.display.gl_set_attribute(pygame.GL_CONTEXT_FLAGS, pygame.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG)  # macOS
+    pygame.display.gl_set_attribute(pygame.GL_STENCIL_SIZE, 8)
     pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLEBUFFERS, 1)
     pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLESAMPLES, 4)
     flags = pygame.OPENGL | pygame.DOUBLEBUF
@@ -80,17 +82,29 @@ class Game:
         self.scene = scene = Scene()
         self.renderer = Renderer(W, H)
         self.renderer.set_environment(scene.sun)
+        self.sound = Sound()
+        self.ball_model = SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))
+        self.show_boxes = False
+        self.slope_edges = [p for slope in scene.slopes for p in slope.debug_edges]
+        self.slope_faces = [p for slope in scene.slopes for p in slope.side_faces]
+        self.minimap = Minimap(W, H)
+        self.reset_round()
+
+    def reset_round(self, kind="dog"):
+        scene = self.scene
         d = scene.data
+        if self.sound.ok:
+            pygame.mixer.stop()
         self.player = Player(scene.make(d["player"]), scene.colliders, scene.platforms, scene.slopes)
         self.pet = Dog(scene.make(d["dog"]), d["dog"].get("home", d["dog"]["pos"]),
                        d["dog"].get("wanderRadius", 4.0), scene.colliders, platforms=scene.platforms, slopes=scene.slopes)
         self.pet_models = {"dog": self.pet.inst}
-        self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
+        self.ball = Ball(Instance(self.ball_model))
         # observers: the player waves back when greeted, the dog chases a thrown ball
         self.pet.on_greet.append(lambda dg: self.player.wave(toward=dg.pos.copy()))
         self.player.on_throw.append(lambda pl: self.pet.ball_thrown(self.ball, pl.pos))
         # sound effects are observers too: they react to the same events
-        self.sound = snd = Sound()
+        snd = self.sound
         self.player.on_step.append(lambda pl: snd.play("step_" + scene.surface(pl.pos), pl.pos))
         self.player.on_throw.append(lambda pl: snd.play("throw", pl.pos + (0, 1.2, 0)))
         self.ball.on_hit.append(lambda b, kind, v: snd.play("bounce" if kind == "ground" else "wall",
@@ -106,8 +120,8 @@ class Game:
             capture = any(os.environ.get(key) for key in ("CG_DEMO", "CG_REC", "CG_SHOT"))
             rng = random.Random(0 if capture else None)
             for spot in rng.sample(spots, min(config["count"], len(spots))):
-                for kind, instances in self.treats.items():
-                    treat = scene.make(config[kind])
+                for treat_kind, instances in self.treats.items():
+                    treat = scene.make(config[treat_kind])
                     lo, hi = treat.aabb()
                     # Anchor both models by the bottom centre, regardless of their origin.
                     base = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
@@ -126,10 +140,7 @@ class Game:
         self.selected = None        # picked Instance
         self.walk_target = None     # click-to-move goal on the ground
         self.stuck = 0.0
-        self.show_boxes = False
-        self.slope_edges = [p for slope in scene.slopes for p in slope.debug_edges]
-        self.slope_faces = [p for slope in scene.slopes for p in slope.side_faces]
-        self.minimap = Minimap(W, H)
+        self.choose_pet(kind)
 
     # -- input -------------------------------------------------------------
     def choose_pet(self, kind):
@@ -174,7 +185,7 @@ class Game:
                 for variants in self.treats.values():
                     variants.pop(index)
                 self.score += 1
-                self.sound.play("treat_pickup")
+                self.sound.play("treat_pickup" if active else "treats_complete")
 
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
@@ -240,12 +251,13 @@ class Game:
 
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
-        self.renderer.render(self.everything, view, proj, self.cam.eye, self.player.pos, self.selected)
+        self.renderer.render(self.everything, view, proj, self.cam.eye, self.player.pos, self.selected,
+                             treats=self.treats[self.pet.kind])
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
             self.renderer.draw_boxes(self.scene.platforms, view, proj, (1.0, 0.85, 0.1))
             self.renderer.draw_slope_faces(self.slope_faces, view, proj)
-            self.renderer.draw_shapes(self.slope_edges, GL_LINES, view, proj, (0.1, 0.95, 1.0))
+            self.renderer.draw_shapes(self.slope_edges, GL_LINES, view, proj, (0.1, 0.95, 1.0), depth=True)
         if self.walk_target is not None:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
@@ -345,6 +357,10 @@ def main():
                     game.choose_pet("dog" if e.key == pygame.K_1 else "cat")
                 elif e.key in (pygame.K_3, pygame.K_4):
                     game.renderer.set_environment(game.scene.sun, night=e.key == pygame.K_4)
+                elif e.key == pygame.K_r:
+                    game.reset_round()
+                    cam = game.cam
+                    press, dragged = None, 0
                 elif e.key == pygame.K_f:
                     game.throw()
                 elif e.key == pygame.K_SPACE:
@@ -389,7 +405,7 @@ def main():
             fps_t = 0
             sel = f"  |  selected: {game.selected.name}" if game.selected else ""
             x, y, z = game.player.pos
-            pygame.display.set_caption(f"P3 Starter  |   Score: {game.score} / 17  |  {clock.get_fps():.0f} fps  |  [1] Dog  [2] Cat  |  [3] Day  [4] Night: {'Night' if game.renderer.night else 'Day'}  |  {game.pet.kind}: {game.pet.state}{sel}")
+            pygame.display.set_caption(f"P3 Starter  |   Score: {game.score} / 17  |  {clock.get_fps():.0f} fps  |  [1] Dog  [2] Cat  [R] Reset  |  [3] Day  [4] Night: {'Night' if game.renderer.night else 'Day'}  |  {game.pet.kind}: {game.pet.state}{sel}")
             # |  XYZ ({x:.2f}, {y:.2f}, {z:.2f})  |
     if rec:
         rec.stdin.close()

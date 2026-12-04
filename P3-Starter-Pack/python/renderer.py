@@ -153,11 +153,22 @@ class Program:
         glUniform1f(self.u(name), float(v))
 
 
+# Shift copies of the silhouette in screen space for a constant pixel width.
+TREAT_VS = VS.replace("void main() {", """
+uniform vec2 u_pixel_offset;
+void main() {
+""").replace("gl_Position = u_proj * u_view * w;", """
+    gl_Position = u_proj * u_view * w;
+    float angle = float(gl_InstanceID) * 0.7853981634;
+    gl_Position.xy += vec2(cos(angle), sin(angle)) * u_pixel_offset * gl_Position.w;
+""")
+
 class Renderer:
     def __init__(self, width, height):
         self.width, self.height = width, height
         self.main = Program(VS, FS)
         self.depth = Program(VS, DEPTH_FS)
+        self.treat_outline = Program(TREAT_VS, LINE_FS)
         self.lines = Program(LINE_VS, LINE_FS)
         self.textures = {}
         self.white = self._texture_from_rgba(np.full((1, 1, 4), 255, np.uint8))
@@ -270,7 +281,7 @@ class Renderer:
         up = (0, 0, 1) if abs(self.sun_dir[1]) > 0.99 else (0, 1, 0)
         return ortho(-extent, extent, -extent, extent, 1.0, 140.0) @ look_at(eye, c, up)
 
-    def _draw_instances(self, prog, instances, selected=None):
+    def _draw_instances(self, prog, instances, selected=None, copies=1):
         for inst in instances:
             if prog is self.main:
                 prog.vec3("u_highlight", (0.9, 0.7, 0.1) if inst is selected else (0, 0, 0))
@@ -293,10 +304,13 @@ class Renderer:
                         glBindTexture(GL_TEXTURE_2D, g["tex"])
                         prog.vec4("u_color", g["color"])
                     glBindVertexArray(g["vao"])
-                    glDrawElements(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None)
+                    if copies == 1:
+                        glDrawElements(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None)
+                    else:
+                        glDrawElementsInstanced(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None, copies)
         glBindVertexArray(0)
 
-    def render(self, instances, view, proj, eye, shadow_center, selected=None):
+    def render(self, instances, view, proj, eye, shadow_center, selected=None, treats=()):
         light_vp = self.light_view_proj(shadow_center)
         # 1) shadow pass: depth from the sun
         glBindFramebuffer(GL_FRAMEBUFFER, self.shadow_fbo)
@@ -321,6 +335,39 @@ class Renderer:
         glClearColor(*self.fog, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
         self._scene_pass(instances, view, proj, eye, self.fog_density, selected)
+
+        if treats:
+            self._draw_treat_glow(treats, view, proj)
+
+    def _draw_treat_glow(self, treats, view, proj):
+        p = self.treat_outline
+        glUseProgram(p.id)
+        p.mat4("u_view", view)
+        p.mat4("u_proj", proj)
+        offset = p.u("u_pixel_offset")
+
+        # Mark visible treat pixels so their original material stays visible.
+        glEnable(GL_STENCIL_TEST)
+        glStencilMask(0xff)
+        glClear(GL_STENCIL_BUFFER_BIT)
+        glStencilFunc(GL_ALWAYS, 1, 0xff)
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE)
+        glDepthFunc(GL_LEQUAL)
+        glDepthMask(GL_FALSE)
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+        glUniform2f(offset, 0, 0)
+        self._draw_instances(p, treats)
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+
+        glStencilFunc(GL_EQUAL, 0, 0xff)
+        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP)
+        for width, color in ((3.0, (0.98, 0.55, 0.07)), (1.5, (1.0, 0.95, 0.62))):
+            glUniform2f(offset, 2 * width / self.width, 2 * width / self.height)
+            p.vec3("u_color", color)
+            self._draw_instances(p, treats, copies=8)
+        glDisable(GL_STENCIL_TEST)
+        glDepthMask(GL_TRUE)
+        glDepthFunc(GL_LESS)
 
     def _scene_pass(self, instances, view, proj, eye, fog_density, selected=None):
         light_vp = self.light_vp
@@ -390,7 +437,9 @@ class Renderer:
         glEnable(GL_BLEND)
         glBlendColor(0.0, 0.0, 0.0, 0.22)
         glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA)
-        self.draw_shapes(faces, GL_TRIANGLES, view, proj, (0.0, 0.72, 0.9))
+        glDepthMask(GL_FALSE)
+        self.draw_shapes(faces, GL_TRIANGLES, view, proj, (0.0, 0.72, 0.9), depth=True)
+        glDepthMask(GL_TRUE)
         glDisable(GL_BLEND)
 
     def draw_boxes(self, boxes, view, proj, color=(1.0, 0.2, 0.2)):
