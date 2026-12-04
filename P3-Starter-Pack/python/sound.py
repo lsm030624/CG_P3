@@ -83,14 +83,14 @@ class Sound:
         cache = {}
         for t, role, name, left, right in self.log:
             if name not in cache:
-                with wave.open(os.path.join(SOUNDS, name), "rb") as w:
-                    s = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-                cache[name] = s
+                take = self.takes[role][self.roles[role]["files"].index(name)]
+                # The mixer has already decoded WAV and OGG to 44.1 kHz stereo PCM.
+                cache[name] = pygame.sndarray.array(take).astype(np.float32) / 32768
             s = cache[name]
             i = int(t * sr)
             n = min(len(s), len(out) - i)
-            out[i:i + n, 0] += s[:n] * left
-            out[i:i + n, 1] += s[:n] * right
+            out[i:i + n, 0] += s[:n, 0] * left
+            out[i:i + n, 1] += s[:n, 1] * right
         out = out[:int(duration * sr)]
         pcm = (np.clip(out, -1, 1) * 32767).astype(np.int16)
         with wave.open(path, "wb") as w:

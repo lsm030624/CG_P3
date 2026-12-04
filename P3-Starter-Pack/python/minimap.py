@@ -84,6 +84,17 @@ class Minimap:
         for a in (yaw - half, yaw + half):
             wedge += [(p.pos[0], y, p.pos[2]), (p.pos[0] + 12 * math.sin(a), y, p.pos[2] + 12 * math.cos(a))]
         r.draw_shapes(wedge, GL_LINES, view, proj, (1.0, 1.0, 1.0))
+        # Four-sided discs read as diamonds on the top-down map.
+        outlines, fills = [], []
+        for treat in game.treats[game.pet.kind]:
+            if self.visible(treat):
+                lo, hi = treat.aabb()
+                center = (lo + hi) * 0.5
+                outlines.extend(disc(center, s * 0.74, n=4, y=y))
+                fills.extend(disc(center, s * 0.52, n=4, y=y))
+        if fills:
+            r.draw_shapes(outlines, GL_TRIANGLES, view, proj, (0.12, 0.06, 0.16))
+            r.draw_shapes(fills, GL_TRIANGLES, view, proj, (1.0, 0.35, 0.85))
         if game.walk_target is not None:
             t = game.walk_target
             ring = []
@@ -92,11 +103,11 @@ class Minimap:
                 ring += [(t[0] + s * 0.6 * math.cos(a0), y, t[2] + s * 0.6 * math.sin(a0)),
                          (t[0] + s * 0.6 * math.cos(a1), y, t[2] + s * 0.6 * math.sin(a1))]
             r.draw_shapes(ring, GL_LINES, view, proj, (0.2, 1.0, 0.4))
-        if not game.ball.held or game.dog.state == "RETURN":
+        if not game.ball.held or game.pet.state == "RETURN":
             b = game.ball.pos
             r.draw_shapes(disc(b, s * 0.55, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
             r.draw_shapes(disc(b, s * 0.4, y=y), GL_TRIANGLES, view, proj, (0.9, 0.1, 0.06))
-        d = game.dog.pos
+        d = game.pet.pos
         r.draw_shapes(disc(d, s * 0.75, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
         r.draw_shapes(disc(d, s * 0.6, y=y), GL_TRIANGLES, view, proj, (0.95, 0.55, 0.15))
         r.draw_shapes(arrow(p.pos, p.inst.heading, s * 1.35, y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))

@@ -7,7 +7,7 @@ import numpy as np
 
 import gltf
 from camera import rotate_y, scale, translate
-from physics import make_collider
+from physics import SlopeOBB, make_collider
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "assets", "models")
@@ -118,14 +118,19 @@ class Scene:
         self.props = [self.make(p) for p in self.data["props"]]
         # ground-plane colliders for walking and for the ball (see physics.py)
         self.platforms = []
+        self.slopes = []
         self.colliders = []
 
         for desc, inst in zip(self.data["props"], self.props):
-            lo, hi = inst.aabb()
             model = desc["model"]
+            lo, hi = inst.aabb()
 
             if desc.get("platform", model == "jump-map/block-grass.glb"):
-                self.platforms.append((lo, hi))
+                filename = os.path.basename(model)
+                if "slope" in filename:
+                    self.slopes.append(SlopeOBB(inst))
+                else:
+                    self.platforms.append((lo, hi))
             elif not model.startswith("pet-treats/"):
                 collider = make_collider(inst.name, lo, hi, inst.pos)
                 if collider is not None:

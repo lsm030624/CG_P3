@@ -6,12 +6,15 @@ Controls
   Left click     select an object / walk to a spot on the ground or on the minimap
   Left drag      turn the camera                    Wheel   zoom
   B              show colliders                     F12     screenshot
+  1 / 2          choose dog / cat
+  3 / 4          choose day / night
   M              mute sound
   Esc            quit
 """
 import json
 import math
 import os
+import random
 import subprocess
 import time
 
@@ -20,9 +23,9 @@ OpenGL.ERROR_CHECKING = False   # PyOpenGL checks glGetError after every call; o
                                 # Turn it back on (True) while debugging a GL error.
 import numpy as np
 import pygame
-from OpenGL.GL import GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
+from OpenGL.GL import GL_LINES, GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
 
-from actors import Dog, Player
+from actors import Cat, Dog, Player
 from camera import FollowCamera
 from minimap import RANGE, Minimap
 from minimap import SIZE as MAP_SIZE
@@ -78,25 +81,45 @@ class Game:
         self.renderer = Renderer(W, H)
         self.renderer.set_environment(scene.sun)
         d = scene.data
-        self.player = Player(scene.make(d["player"]), scene.colliders, scene.platforms)
-        self.dog = Dog(scene.make(d["dog"]), d["dog"].get("home", d["dog"]["pos"]),
-                       d["dog"].get("wanderRadius", 4.0), scene.colliders)
+        self.player = Player(scene.make(d["player"]), scene.colliders, scene.platforms, scene.slopes)
+        self.pet = Dog(scene.make(d["dog"]), d["dog"].get("home", d["dog"]["pos"]),
+                       d["dog"].get("wanderRadius", 4.0), scene.colliders, platforms=scene.platforms, slopes=scene.slopes)
+        self.pet_models = {"dog": self.pet.inst}
         self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
         # observers: the player waves back when greeted, the dog chases a thrown ball
-        self.dog.on_greet.append(lambda dg: self.player.wave(toward=dg.pos.copy()))
-        self.player.on_throw.append(lambda pl: self.dog.ball_thrown(self.ball, pl.pos))
+        self.pet.on_greet.append(lambda dg: self.player.wave(toward=dg.pos.copy()))
+        self.player.on_throw.append(lambda pl: self.pet.ball_thrown(self.ball, pl.pos))
         # sound effects are observers too: they react to the same events
         self.sound = snd = Sound()
         self.player.on_step.append(lambda pl: snd.play("step_" + scene.surface(pl.pos), pl.pos))
         self.player.on_throw.append(lambda pl: snd.play("throw", pl.pos + (0, 1.2, 0)))
         self.ball.on_hit.append(lambda b, kind, v: snd.play("bounce" if kind == "ground" else "wall",
                                                             b.pos, min(1.0, v / 5.0)))
-        self.dog.on_bark.append(lambda dg: snd.play("bark", dg.pos + (0, 0.5, 0)))
+        self.pet.on_call.append(lambda pet: snd.play(pet.SOUND_ROLE, pet.pos + (0, 0.5, 0)))
 
-        self.everything = [scene.ground] + scene.props + [self.player.inst, self.dog.inst, self.ball.inst]
+        self.score = 0
+        self.treats = {"dog": [], "cat": []}
+        config = d.get("treats")
+        if config:
+            spots = config["positions"]
+            # Use repeatable placements when playing a demo or capturing footage.
+            capture = any(os.environ.get(key) for key in ("CG_DEMO", "CG_REC", "CG_SHOT"))
+            rng = random.Random(0 if capture else None)
+            for spot in rng.sample(spots, min(config["count"], len(spots))):
+                for kind, instances in self.treats.items():
+                    treat = scene.make(config[kind])
+                    lo, hi = treat.aabb()
+                    # Anchor both models by the bottom centre, regardless of their origin.
+                    base = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
+                    treat.pos += np.asarray(spot) - base + (0, 0.25, 0)
+                    instances.append(treat)
+                    self.renderer.upload(treat.model)
+
+        self.everything = [scene.ground] + scene.props + [self.player.inst, self.pet.inst, self.ball.inst]
+        self.everything.extend(self.treats[self.pet.kind])
         for inst in self.everything:
             self.renderer.upload(inst.model)
-        self.pickable = scene.props + [self.dog.inst]
+        self.pickable = scene.props + [self.pet.inst] + self.treats[self.pet.kind]
 
         self.cam = FollowCamera(yaw=math.radians(d.get("camera", {}).get("yaw", 0)))
         self.cam.target = self.player.pos + (0, 1.4, 0)
@@ -104,9 +127,55 @@ class Game:
         self.walk_target = None     # click-to-move goal on the ground
         self.stuck = 0.0
         self.show_boxes = False
+        self.slope_edges = [p for slope in scene.slopes for p in slope.debug_edges]
+        self.slope_faces = [p for slope in scene.slopes for p in slope.side_faces]
         self.minimap = Minimap(W, H)
 
     # -- input -------------------------------------------------------------
+    def choose_pet(self, kind):
+        if kind == self.pet.kind:
+            return
+        if kind not in self.pet_models:
+            desc = dict(self.scene.data["dog"], model="cube-pets/animal-cat.glb")
+            cat = self.scene.make(desc)
+            self.renderer.upload(cat.model)
+            self.pet_models["cat"] = cat
+
+        old = self.pet.inst
+        pet = self.pet_models[kind]
+        actor_type = {"dog": Dog, "cat": Cat}[kind]
+        actor = actor_type(pet, self.pet.home, self.pet.wander_radius, self.pet.colliders, platforms=self.scene.platforms, slopes=self.scene.slopes)
+        actor.continue_with(self.pet)
+        self.everything[self.everything.index(old)] = pet
+        self.pickable[self.pickable.index(old)] = pet
+        if self.selected is old:
+            self.selected = pet
+        for previous, replacement in zip(self.treats[self.pet.kind], self.treats[kind]):
+            self.everything[self.everything.index(previous)] = replacement
+            self.pickable[self.pickable.index(previous)] = replacement
+            if self.selected is previous:
+                self.selected = replacement
+        self.pet = actor
+
+    def collect_treats(self):
+        active = self.treats[self.pet.kind]
+        if not active:
+            return
+        collectors = (self.player.inst.aabb(), self.pet.inst.aabb())
+        # Reverse order keeps the dog and cat variants aligned after each removal.
+        for index in range(len(active) - 1, -1, -1):
+            treat = active[index]
+            lo, hi = treat.aabb()
+            if any(np.all(lo <= top) and np.all(bottom <= hi) for bottom, top in collectors):
+                self.everything.remove(treat)
+                self.pickable.remove(treat)
+                if self.selected is treat:
+                    self.selected = None
+                for variants in self.treats.values():
+                    variants.pop(index)
+                self.score += 1
+                self.sound.play("treat_pickup")
+
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
         if self.minimap.contains(mx, my):             # a click on the minimap: walk there
@@ -161,7 +230,8 @@ class Game:
             self.stuck = self.stuck + dt if moved < 0.3 * Player.WALK * dt else 0.0
             if self.stuck > 0.6:
                 self.walk_target = None
-        self.dog.update(dt, self.player.pos)
+        self.pet.update(dt, self.player.pos)
+        self.collect_treats()
         self.ball.update(dt, self.scene.colliders)
         self.cam.follow(self.player.pos, dt)
         # third-person games put the ears on the character and turn them with the camera
@@ -174,6 +244,8 @@ class Game:
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
             self.renderer.draw_boxes(self.scene.platforms, view, proj, (1.0, 0.85, 0.1))
+            self.renderer.draw_slope_faces(self.slope_faces, view, proj)
+            self.renderer.draw_shapes(self.slope_edges, GL_LINES, view, proj, (0.1, 0.95, 1.0))
         if self.walk_target is not None:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
@@ -269,6 +341,10 @@ def main():
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_b:
                     game.show_boxes = not game.show_boxes
+                elif e.key in (pygame.K_1, pygame.K_2):
+                    game.choose_pet("dog" if e.key == pygame.K_1 else "cat")
+                elif e.key in (pygame.K_3, pygame.K_4):
+                    game.renderer.set_environment(game.scene.sun, night=e.key == pygame.K_4)
                 elif e.key == pygame.K_f:
                     game.throw()
                 elif e.key == pygame.K_SPACE:
@@ -304,7 +380,7 @@ def main():
         frame += 1
         if shot and sim_t >= shot_sec:
             screenshot(shot)
-            print("dog state:", game.dog.state, "dog pos:", np.round(game.dog.pos, 2))
+            print(game.pet.kind, "state:", game.pet.state, "pos:", np.round(game.pet.pos, 2))
             running = False
         pygame.display.flip()
 
@@ -312,7 +388,8 @@ def main():
         if fps_t > 0.5:
             fps_t = 0
             sel = f"  |  selected: {game.selected.name}" if game.selected else ""
-            pygame.display.set_caption(f"P3 Starter  |  {clock.get_fps():.0f} fps  |  dog: {game.dog.state}{sel}")
+            x, y, z = game.player.pos
+            pygame.display.set_caption(f"P3 Starter  |  XYZ ({x:.2f}, {y:.2f}, {z:.2f})  |  Score: {game.score} / 4  |  {clock.get_fps():.0f} fps  |  [1] Dog  [2] Cat  |  [3] Day [4] Night: {'Night' if game.renderer.night else 'Day'}  |  {game.pet.kind}: {game.pet.state}{sel}")
     if rec:
         rec.stdin.close()
         rec.wait()

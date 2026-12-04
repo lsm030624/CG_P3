@@ -166,19 +166,24 @@ class Renderer:
         self.line_vbo = glGenBuffers(1)
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_CULL_FACE)
-        # scene look; overwritten from scene.json in set_environment()
-        self.sun_dir = np.array([-0.4, -1.0, -0.3]) / np.linalg.norm([-0.4, -1.0, -0.3])
-        self.sun_color = np.array([1.0, 0.95, 0.85]) * 2.0
-        self.sky = np.array([0.55, 0.72, 0.95])
-        self.ground_ambient = np.array([0.30, 0.27, 0.22])
-        self.fog = np.array([0.72, 0.84, 0.97])
-        self.fog_density = 0.012
+        self.set_environment({})
 
-    def set_environment(self, sun):
-        d = np.array(sun.get("direction", self.sun_dir), float)
-        self.sun_dir = d / np.linalg.norm(d)
-        if "color" in sun:
-            self.sun_color = np.array(sun["color"], float) * sun.get("intensity", 2.0)
+    def set_environment(self, sun, night=False):
+        self.night = night
+        if night:
+            direction = (0.55, -0.72, 0.38)
+            self.sun_color = np.array([0.24, 0.33, 0.55])
+            self.sky = np.array([0.14, 0.19, 0.32])
+            self.ground_ambient = np.array([0.055, 0.065, 0.10])
+            self.fog = np.array([0.075, 0.11, 0.21])
+        else:
+            direction = sun.get("direction", (-0.4, -1.0, -0.3))
+            self.sun_color = np.array(sun.get("color", [1.0, 0.95, 0.85])) * sun.get("intensity", 2.0)
+            self.sky = np.array([0.55, 0.72, 0.95])
+            self.ground_ambient = np.array([0.30, 0.27, 0.22])
+            self.fog = np.array([0.72, 0.84, 0.97])
+        self.sun_dir = np.asarray(direction, float) / np.linalg.norm(direction)
+        self.fog_density = 0.012
 
     # -- resources ---------------------------------------------------------
     def _texture_from_rgba(self, rgba):
@@ -378,6 +383,15 @@ class Renderer:
         glBindVertexArray(0)
         glEnable(GL_CULL_FACE)
         glEnable(GL_DEPTH_TEST)
+
+    def draw_slope_faces(self, faces, view, proj):
+        if not faces:
+            return
+        glEnable(GL_BLEND)
+        glBlendColor(0.0, 0.0, 0.0, 0.22)
+        glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA)
+        self.draw_shapes(faces, GL_TRIANGLES, view, proj, (0.0, 0.72, 0.9))
+        glDisable(GL_BLEND)
 
     def draw_boxes(self, boxes, view, proj, color=(1.0, 0.2, 0.2)):
         """Wireframe AABBs, for debugging collision and picking."""

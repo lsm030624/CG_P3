@@ -1,4 +1,10 @@
 {
+ "treats": {
+  "count": 2,
+  "positions": [[49.65, 3.45, 7.55], [53.5, 0.5, -2.8]],
+  "dog": {"model": "pet-treats/Bone by smallbigsquare - XTAbgdqCYx.glb", "scale": 2.5, "rotY": 65},
+  "cat": {"model": "pet-treats/Fish by Quaternius - BEcU9rjiAq.glb", "scale": 0.14, "rotY": 65}
+ },
  "kitScale": {
   "mini-characters": 2.2,
   "cube-pets": 0.55,
@@ -52,6 +58,27 @@
   "wanderRadius": 4
  },
  "props": [
+  {"model": "jump-map/block-grass-low-large.glb", "pos": [44, 0.0, 9], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-long.glb", "pos": [44, -0.05, 6.7], "rotY": 90, "platform": true},
+  {"model": "jump-map/block-grass-hexagon.glb", "pos": [44.3, 0.35, 4.7], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-large.glb", "pos": [44.7, 0.85, 2.6], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [46.95, 1.75, 2.5], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-overhang-large.glb", "pos": [49.35, 1.7, 2.65], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-long.glb", "pos": [49.5, 2.05, 5.05], "rotY": 90, "platform": true},
+  {"model": "jump-map/block-grass-large-tall.glb", "pos": [49.65, 1.45, 7.55], "rotY": 0, "platform": true},
+
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [44, 1, -8], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [44, 1, -9.56], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [46, 1, -8], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [46, 1, -9.56], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [48, 1, -8], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [48, 1, -9.56], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [50, 1, -8], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [50, 1, -9.56], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [52, 1, -8], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [52, 1, -9.56], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [54, 1, -8], "rotY": 0, "platform": true},
+  {"model": "jump-map/block-grass-low-long.glb", "pos": [54, 1, -9.56], "rotY": 0, "platform": true},
   {
    "model": "city-kit-roads/road-straight.glb",
    "pos": [
@@ -2049,20 +2076,6 @@
     17.8
    ],
    "rotY": -90
-  },
-  
-  {
-    "model": "jump-map/block-grass.glb",
-    "pos": [0, 0, 3],
-    "scale": 1.0,
-    "platform": true
-  },
-  {
-    "model": "jump-map/block-grass.glb",
-    "pos": [1.6, 0.5, 3],
-    "scale": 1.0,
-    "platform": true
   }
-
  ]
 }
