@@ -389,7 +389,7 @@ def main():
             fps_t = 0
             sel = f"  |  selected: {game.selected.name}" if game.selected else ""
             x, y, z = game.player.pos
-            pygame.display.set_caption(f"P3 Starter  |   Score: {game.score} / 17  |  {clock.get_fps():.0f} fps  |  [1] Dog  [2] Cat  |  [3] Day [4] Night: {'Night' if game.renderer.night else 'Day'}  |  {game.pet.kind}: {game.pet.state}{sel}")
+            pygame.display.set_caption(f"P3 Starter  |   Score: {game.score} / 17  |  {clock.get_fps():.0f} fps  |  [1] Dog  [2] Cat  |  [3] Day  [4] Night: {'Night' if game.renderer.night else 'Day'}  |  {game.pet.kind}: {game.pet.state}{sel}")
             # |  XYZ ({x:.2f}, {y:.2f}, {z:.2f})  |
     if rec:
         rec.stdin.close()
